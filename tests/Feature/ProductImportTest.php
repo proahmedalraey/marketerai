@@ -72,6 +72,21 @@ class ProductImportTest extends TestCase
         $this->assertSame('https://shop.example.com', $fetcher->normalizeStoreUrl('https://shop.example.com/ar/page?x=1'));
     }
 
+    public function test_requests_carry_accept_headers_so_cloudflare_does_not_challenge_them(): void
+    {
+        Http::fake(['*' => Http::response('<html>ok</html>')]);
+
+        app(Fetcher::class)->get('https://shop.example.com/ar');
+        app(Fetcher::class)->getJson('https://shop.example.com/products.json');
+
+        $sent = Http::recorded();
+
+        $this->assertStringContainsString('text/html', $sent[0][0]->header('Accept')[0]);
+        $this->assertSame(Fetcher::USER_AGENT, $sent[0][0]->header('User-Agent')[0]);
+        // الطلب الذي يمرّر Accept خاصاً به (JSON) يغلب الافتراضي
+        $this->assertSame('application/json', $sent[1][0]->header('Accept')[0]);
+    }
+
     // ================= الاكتشاف =================
 
     public function test_it_reads_a_shopify_store_in_one_request_per_page(): void

@@ -290,6 +290,26 @@ class OpenRouterProviderTest extends TestCase
         Http::assertNotSent(fn ($r) => str_ends_with($r->url(), '/images'));
     }
 
+    public function test_a_dns_blip_on_the_reference_download_is_retried_then_blamed_on_the_image(): void
+    {
+        $this->fakeImageModels();
+        $calls = 0;
+        Http::fake(['cdn.salla.sa/*' => function () use (&$calls) {
+            $calls++;
+            throw new ConnectionException('cURL error 6: Could not resolve host: cdn.salla.sa');
+        }]);
+
+        try {
+            app(AiManager::class)->generateImage(new ImageRequest(prompt: 'x', referenceImage: 'https://cdn.salla.sa/p.jpg'));
+            $this->fail('كان يجب أن يُرمى استثناء');
+        } catch (ProviderException $e) {
+            $this->assertStringContainsString('تعذّر تنزيل صورة المنتج المرجعية', $e->userMessage());
+            $this->assertStringNotContainsString('الذكاء الاصطناعي', $e->userMessage());
+        }
+
+        $this->assertSame(3, $calls, 'التنزيل لم يُعَد المحاولة');
+    }
+
     public function test_quality_is_sent_to_models_that_declare_it(): void
     {
         $this->fakeImageModels();

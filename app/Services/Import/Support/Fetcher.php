@@ -17,6 +17,17 @@ class Fetcher
 {
     public const USER_AGENT = 'MarketerAiBot/1.0 (+product import; respects robots)';
 
+    /**
+     * Guzzle لا يرسل Accept افتراضياً، وجدران الحماية (Cloudflare أمام متاجر سلة وغيرها)
+     * ترد 403 بصفحة تحدٍّ على أي طلب بلا Accept — فيظهر للمستخدم «تعذّرت قراءة الصفحة»
+     * والصفحة تفتح عنده في المتصفح بلا مشكلة. الهوية تبقى صريحة: بوت باسمنا لا متصفح منتحل.
+     */
+    protected const DEFAULT_HEADERS = [
+        'User-Agent' => self::USER_AGENT,
+        'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language' => 'ar,en;q=0.8',
+    ];
+
     protected const TIMEOUT = 12;
     protected const MAX_BYTES = 3_000_000;
 
@@ -40,7 +51,7 @@ class Fetcher
         $url = $this->assertPublicUrl($url);
 
         try {
-            $response = Http::withHeaders(['User-Agent' => self::USER_AGENT] + $headers)
+            $response = Http::withHeaders(array_merge(self::DEFAULT_HEADERS, $headers))
                 ->timeout(self::TIMEOUT)
                 ->connectTimeout(6)
                 ->withOptions(['allow_redirects' => ['max' => 4, 'strict' => true, 'referer' => false]])

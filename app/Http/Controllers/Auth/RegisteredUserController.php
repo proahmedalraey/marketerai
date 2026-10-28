@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class RegisteredUserController
@@ -21,6 +22,9 @@ class RegisteredUserController
      */
     public function store(Request $request)
     {
+        // نفس تطبيع الدخول، وإلا سجّل الشخص مرتين ببريد واحد بحالتي أحرف مختلفتين
+        $request->merge(['email' => Str::lower(trim((string) $request->input('email')))]);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:180', 'unique:users,email'],
@@ -33,6 +37,7 @@ class RegisteredUserController
         $user = User::create(Arr::only($data, ['name', 'email', 'password']));
 
         Auth::login($user);
+        $request->session()->regenerate();
 
         return redirect()->route('brand.profile');
     }

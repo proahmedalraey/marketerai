@@ -9,6 +9,7 @@ use App\Services\AI\DTO\ImageResponse;
 use App\Services\AI\ModelCatalog;
 use App\Services\AI\ProviderException;
 use App\Services\Media\StudioModels;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
@@ -293,7 +294,15 @@ class OpenRouterImageProvider implements ImageProvider
         );
 
         if (str_starts_with($path, 'http')) {
-            $download = Http::timeout(60)->get($path);
+            // الصورة على CDN المتجر لا عند المزود: انقطاع DNS لحظي كان يمرّ ConnectionException
+            // فيُعرض «تعذّر الاتصال بخدمة الذكاء الاصطناعي» والعلّة في تنزيل صورة المنتج.
+            try {
+                $download = Http::timeout(60)
+                    ->retry(3, 800, fn (Throwable $e) => $e instanceof ConnectionException, throw: false)
+                    ->get($path);
+            } catch (ConnectionException) {
+                throw $unusable();
+            }
 
             // صفحة خطأ (403/404) كانت تُرسَل للنموذج كأنها صورة فيرفضها بخطأ غامض
             if ($download->failed()) {
