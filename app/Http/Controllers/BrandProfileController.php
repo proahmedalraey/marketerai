@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Enums\ProductType;
 use App\Models\Brand;
 use App\Models\BrandProfile;
+use App\Services\AI\AiManager;
 use App\Services\AI\ProviderException;
 use App\Services\Brand\BrandProfileGenerator;
 use App\Services\Brand\ClaimConflicts;
-use Illuminate\Validation\ValidationException;
 use App\Services\Brand\StorePagePrefill;
 use App\Services\Credits\CreditService;
 use App\Services\Credits\DailyCapReachedException;
@@ -17,7 +17,9 @@ use App\Support\CurrentBrand;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * هوية العلامة: صفحة واحدة لكل ما يُكتب عن المشروع.
@@ -62,7 +64,7 @@ class BrandProfileController extends Controller
             'prefillCost' => $brand ? app(CreditService::class)->cost(StorePagePrefill::OPERATION) : 0,
             'jobUuid' => $request->query('job'),
             // مزود النص الذي يراه الموقع الآن: إن كان حقيقياً والنسخة تجريبية، فالطابور يعمل بإعدادات قديمة
-            'textProvider' => rescue(fn () => app(\App\Services\AI\AiManager::class)->text()->name(), 'unknown', false),
+            'textProvider' => rescue(fn () => app(AiManager::class)->text()->name(), 'unknown', false),
             'editingAnswers' => $profile === null
                 || (bool) $request->session()->get('errors')?->hasAny(self::ANSWER_FIELDS),
         ]);
@@ -77,7 +79,7 @@ class BrandProfileController extends Controller
         $data = $request->validate([
             'type' => ['required', Rule::enum(ProductType::class)],
             'project_name' => ['required', 'string', 'max:120'],
-            'store_url' => ['nullable', 'url', 'max:255'],
+            'store_url' => ['nullable', 'url:http,https', 'max:255'],
             'one_liner' => ['required', 'string', 'max:1000'],
             'advantages' => ['required', 'string', 'max:1000'],
             'audience' => ['required', 'string', 'max:1000'],
@@ -286,14 +288,14 @@ class BrandProfileController extends Controller
     protected function validatedRules(?string $text, string $field): array
     {
         $rules = collect($this->splitList($text, '/\R+/u'))
-            ->map(fn ($rule) => \Illuminate\Support\Str::limit($rule, 200, ''))
+            ->map(fn ($rule) => Str::limit($rule, 200, ''))
             ->take(12)
             ->values()
             ->all();
 
         $problems = collect($rules)
             ->map(fn ($rule) => ($reason = $this->conflicts->inRule($rule))
-                ? '«'.\Illuminate\Support\Str::limit($rule, 50).'» — '.$reason
+                ? '«'.Str::limit($rule, 50).'» — '.$reason
                 : null)
             ->filter()
             ->values()

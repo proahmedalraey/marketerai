@@ -157,8 +157,8 @@ class ImageStudioController extends Controller
             'aspect_ratio' => ['required', 'in:'.implode(',', array_keys(config('ai.aspect_ratios')))],
             'quality' => ['required', 'in:'.implode(',', array_keys(config('ai.image_quality_matrix')))],
             'count' => ['nullable', 'integer', 'min:1', 'max:4'],
-            'product_id' => ['nullable', 'integer', 'exists:products,id'],
-            'content_item_id' => ['nullable', 'integer', 'exists:content_items,id'],
+            'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('brand_id', $this->brand()->id)],
+            'content_item_id' => ['nullable', 'integer', Rule::exists('content_items', 'id')->where('brand_id', $this->brand()->id)],
             'use_brand_identity' => ['nullable', 'boolean'],
             // اختيار صورة سابقة من معرض العلامة كمرجع بصري — يكشف آلية reference_asset_id
             // الموجودة فعلاً لتوليد شرائح الكاروسيل (ImageGenerationService::referenceImagePath)
@@ -191,7 +191,7 @@ class ImageStudioController extends Controller
         $data = $request->validate([
             'prompt' => ['required', 'string', 'min:3', 'max:1500'],
             'aspect_ratio' => ['nullable', 'in:'.implode(',', array_keys(config('ai.aspect_ratios')))],
-            'product_id' => ['nullable', 'integer', 'exists:products,id'],
+            'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('brand_id', $this->brand()->id)],
             'reference_asset_id' => ['nullable', 'integer', Rule::exists('media_assets', 'id')->where('brand_id', $this->brand()->id)],
             'use_brand_identity' => ['nullable', 'boolean'],
         ], [
@@ -350,7 +350,7 @@ class ImageStudioController extends Controller
     public function attach(Request $request, ContentItem $contentItem)
     {
         $data = $request->validate([
-            'media_asset_id' => ['required', 'integer', 'exists:media_assets,id'],
+            'media_asset_id' => ['required', 'integer', Rule::exists('media_assets', 'id')->where('brand_id', $this->brand()->id)],
         ]);
 
         MediaAsset::findOrFail($data['media_asset_id'])->update([

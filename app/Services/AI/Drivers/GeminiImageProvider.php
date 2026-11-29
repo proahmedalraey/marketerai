@@ -7,6 +7,7 @@ use App\Services\AI\DTO\GeneratedImage;
 use App\Services\AI\DTO\ImageRequest;
 use App\Services\AI\DTO\ImageResponse;
 use App\Services\AI\ProviderException;
+use App\Services\Import\Support\Fetcher;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -108,9 +109,17 @@ class GeminiImageProvider implements ImageProvider
 
     protected function referencePart(string $path): array
     {
-        $contents = str_starts_with($path, 'http')
-            ? Http::timeout(60)->get($path)->body()
-            : file_get_contents($path);
+        // الرابط كتبه التاجر أو استُورد من متجره: حارس SSRF في Fetcher لا Http مباشرة
+        try {
+            $contents = app(Fetcher::class)->readReference($path);
+        } catch (\Throwable $e) {
+            throw new ProviderException(
+                $e->getMessage().": {$path}",
+                $this->name(),
+                null,
+                display: 'تعذّر تنزيل صورة المنتج المرجعية من متجرك. جرّب منتجاً آخر أو ارفع الصورة من جهازك. أُرجعت نقاطك.',
+            );
+        }
 
         $mime = @getimagesizefromstring($contents)['mime'] ?? 'image/png';
 

@@ -225,7 +225,7 @@ class ProductController extends Controller
 
             // روابط صور قادمة من استيراد رابط واحد — تُخزَّن كمرجع لا كملف
             'image_urls' => ['nullable', 'array', 'max:6'],
-            'image_urls.*' => ['url', 'max:2000'],
+            'image_urls.*' => ['url:http,https', 'max:2000'],
 
             // معرض الصور: ما وُسم للحذف، وأي صورة اختارها المستخدم مرجعاً بصرياً
             'removed_image_ids' => ['nullable', 'array'],

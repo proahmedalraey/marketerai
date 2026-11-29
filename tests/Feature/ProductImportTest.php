@@ -6,6 +6,8 @@ use App\Models\Brand;
 use App\Models\GenerationJob;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Import\ProductEnricher;
+use App\Services\Import\ProductImporter;
 use App\Services\Import\StoreCrawler;
 use App\Services\Import\Support\Fetcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,6 +20,7 @@ class ProductImportTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Brand $brand;
 
     protected function setUp(): void
@@ -62,6 +65,73 @@ class ProductImportTest extends TestCase
         $this->expectException(RuntimeException::class);
 
         app(Fetcher::class)->assertPublicUrl($url);
+    }
+
+    public static function privateLiteralTargets(): array
+    {
+        return [
+            ['http://[::1]/'],
+            ['http://[::ffff:169.254.169.254]/latest/meta-data/'],
+            ['http://[::]/'],
+            ['http://0.0.0.0/'],
+        ];
+    }
+
+    /** @dataProvider privateLiteralTargets */
+    public function test_it_refuses_ipv6_literals_that_reach_internal_addresses(string $url): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        app(Fetcher::class)->assertPublicUrl($url);
+    }
+
+    public function test_a_redirect_to_an_internal_address_is_not_followed(): void
+    {
+        // متجر عام يرد 302 إلى عنوان بيانات اعتماد السحابة: Guzzle كان يتبعه بلا فحص
+        Http::fake([
+            'shop.example.com/*' => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data/']),
+            '169.254.169.254/*' => Http::response('SECRET'),
+        ]);
+
+        $this->assertNull(app(Fetcher::class)->get('https://shop.example.com/products'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '169.254.169.254'));
+    }
+
+    public function test_a_public_redirect_is_followed_and_each_hop_checked(): void
+    {
+        Http::fake([
+            'shop.example.com/old' => Http::response('', 301, ['Location' => '/new']),
+            'shop.example.com/new' => Http::response('<html>new</html>'),
+        ]);
+
+        $this->assertSame('<html>new</html>', app(Fetcher::class)->get('https://shop.example.com/old'));
+    }
+
+    public function test_a_reference_image_download_refuses_internal_and_non_http_paths(): void
+    {
+        Http::fake(['*' => Http::response('SECRET')]);
+        $fetcher = app(Fetcher::class);
+
+        foreach (['http://169.254.169.254/latest/meta-data/', 'ftp://example.com/p.jpg', 'phar://x/y.jpg'] as $path) {
+            try {
+                $fetcher->readReference($path);
+                $this->fail("كان يجب رفض {$path}");
+            } catch (RuntimeException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_product_image_links_accept_only_http_and_https(): void
+    {
+        $this->actingAs($this->user)
+            ->post(route('products.store'), [
+                'type' => 'good', 'title' => 'بن', 'features' => 'طازج',
+                'image_urls' => ['ftp://example.com/p.jpg'],
+            ])
+            ->assertSessionHasErrors('image_urls.0');
     }
 
     public function test_it_normalises_a_pasted_store_url(): void
@@ -501,7 +571,7 @@ class ProductImportTest extends TestCase
         $this->assertNull($discovered->sku, 'سلة تضع المسار في sku — يجب رفضه');
         $this->assertSame('حشوات بيسان', $discovered->brandName);
 
-        $product = app(\App\Services\Import\ProductImporter::class)
+        $product = app(ProductImporter::class)
             ->import($this->brand, $discovered, 'خريطة الموقع');
 
         $this->assertStringContainsString('حشوات بيسان', $product->spec_sheet);
@@ -518,8 +588,8 @@ class ProductImportTest extends TestCase
         )]);
 
         // نُسقط خطوة الذكاء الاصطناعي عمداً
-        $this->mock(\App\Services\Import\ProductEnricher::class, function ($mock) {
-            $mock->shouldReceive('fieldsFor')->andThrow(new \RuntimeException('المزوّد لا يستجيب'));
+        $this->mock(ProductEnricher::class, function ($mock) {
+            $mock->shouldReceive('fieldsFor')->andThrow(new RuntimeException('المزوّد لا يستجيب'));
         });
 
         $before = $this->brand->fresh()->credit_balance;

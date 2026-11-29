@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureBrandIsReady;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'brand.ready' => EnsureBrandIsReady::class,
         ]);
+
+        $middleware->append(SecurityHeaders::class);
 
         // عزل المستأجر: CurrentBrand يُضبط قبل ربط النماذج بالمسار ({contentItem}، {mediaAsset}،
         // {product}…)، وإلا جاء نطاق BelongsToBrand فارغاً فيُفتح ويُعدَّل ويُحذف صف أي علامة بمعرّفه.

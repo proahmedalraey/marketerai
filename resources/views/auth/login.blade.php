@@ -18,6 +18,10 @@
     $label = 'mb-2 flex items-center gap-2 text-sm font-medium text-gray-700';
 @endphp
 
+@if (session('status'))
+    <p class="mb-5 rounded-xl bg-green-50 px-4 py-3 text-sm leading-relaxed text-green-800 ring-1 ring-green-200" role="status">{{ session('status') }}</p>
+@endif
+
 <form method="POST" action="{{ route('login') }}" class="space-y-5">
     @csrf
 
@@ -47,10 +51,13 @@
         @error('password') <p id="password-error" class="mt-1.5 text-xs text-red-600">{{ $message }}</p> @enderror
     </div>
 
-    <label class="flex w-fit cursor-pointer items-center gap-2.5 py-1 text-sm text-gray-600">
-        <input type="checkbox" name="remember" class="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary">
-        أبقني مسجلًا
-    </label>
+    <div class="flex items-center justify-between gap-3">
+        <label class="flex w-fit cursor-pointer items-center gap-2.5 py-1 text-sm text-gray-600">
+            <input type="checkbox" name="remember" class="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary">
+            أبقني مسجلًا
+        </label>
+        <a href="{{ route('password.request') }}" class="text-sm font-medium text-primary-ink hover:underline underline-offset-4">نسيت كلمة السر؟</a>
+    </div>
 
     <button type="submit"
             class="w-full rounded-xl bg-primary py-3.5 text-[1.1875rem] font-bold text-white shadow-sm transition-colors hover:bg-primary-hover">
