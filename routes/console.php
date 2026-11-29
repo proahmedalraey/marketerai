@@ -34,5 +34,17 @@ Schedule::call(function (CreditService $credits) {
 // مهام التوليد العالقة (عامل طابور متوقف) تُنهى وتُرجع نقاطها بدل حجزها بلا نهاية
 Schedule::command('ai:reap-stuck-jobs')->everyFiveMinutes()->withoutOverlapping();
 
+// عامل الطابور على الاستضافة المشتركة (لا Supervisor ولا عملية دائمة): يُطلق كل دقيقة من المجدول،
+// فيكفي الإنتاجَ سطر cron واحد لـ schedule:run. كان سطران منفصلان في hPanel ولم يعمل أيٌّ منهما:
+// 23 مهمة بقيت «في الانتظار» من 2026-10-14 حتى تدقيق 2026-11-29، وحاصد المهام العالقة لم يمسها.
+// withoutOverlapping: مهمة استيراد قد تتجاوز الدقيقة، فلا يبدأ عامل ثانٍ فوق الأول (القفل يسقط بعد 15 دقيقة).
+// في التطوير queue:listen من README، لا هذا.
+Schedule::command('queue:work --queue=content,media,default --stop-when-empty --tries=2 --timeout=600 --max-time=50')
+    ->everyMinute()
+    ->environments('production')
+    ->withoutOverlapping(15)
+    ->runInBackground()
+    ->name('queue:work');
+
 // التعليقات الصوتية غير المحفوظة تُحذف بعد مدة الاحتفاظ (config/voiceover.php)
 Schedule::command('voiceover:prune')->dailyAt('03:30')->withoutOverlapping();

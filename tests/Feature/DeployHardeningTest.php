@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
@@ -43,6 +44,19 @@ class DeployHardeningTest extends TestCase
         app(DatabaseSeeder::class)->run();
 
         $this->assertDatabaseMissing('users', ['email' => 'demo@marketer.test']);
+    }
+
+    public function test_the_scheduler_runs_a_queue_worker_on_every_content_queue_in_production_only(): void
+    {
+        $worker = collect(app(Schedule::class)->events())
+            ->first(fn ($event) => str_contains((string) $event->command, 'queue:work'));
+
+        $this->assertNotNull($worker, 'سطر cron واحد لـ schedule:run يجب أن يشغّل عامل الطابور');
+        $this->assertStringContainsString('--queue=content,media,default', $worker->command);
+        $this->assertStringContainsString('--stop-when-empty', $worker->command);
+        $this->assertSame('* * * * *', $worker->expression);
+        $this->assertSame(['production'], $worker->environments);
+        $this->assertTrue($worker->withoutOverlapping);
     }
 
     public function test_a_mail_failure_on_reset_shows_a_message_not_a_500(): void
