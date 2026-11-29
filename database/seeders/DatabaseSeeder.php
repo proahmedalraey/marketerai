@@ -13,6 +13,13 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // حساب بكلمة سر معروفة للجميع (password) لا مكان له في الإنتاج: migrate --seed بالخطأ يفتحه
+        if (app()->isProduction()) {
+            $this->command?->warn('تخطّي البيانات التجريبية: البيئة إنتاج.');
+
+            return;
+        }
+
         $user = User::firstOrCreate(
             ['email' => 'demo@marketer.test'],
             ['name' => 'حساب تجريبي', 'password' => 'password']

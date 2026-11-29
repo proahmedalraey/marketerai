@@ -8,11 +8,14 @@ use App\Services\AI\DTO\ImageRequest;
 use App\Services\AI\DTO\ImageResponse;
 use App\Services\AI\ModelCatalog;
 use App\Services\AI\ProviderException;
+use App\Services\Import\Support\Fetcher;
 use App\Services\Media\StudioModels;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -292,8 +295,16 @@ class OpenRouterImageProvider implements ImageProvider
             display: 'تعذّر تنزيل صورة المنتج المرجعية من متجرك. جرّب منتجاً آخر أو ارفع الصورة من جهازك. أُرجعت نقاطك.',
         );
 
-        if (str_starts_with($path, 'http')) {
-            $download = Http::timeout(60)->get($path);
+        if (preg_match('#^https?://#i', $path)) {
+            // الصورة على CDN المتجر لا عند المزود: انقطاع DNS لحظي كان يمرّ ConnectionException
+            // فيُعرض «تعذّر الاتصال بخدمة الذكاء الاصطناعي» والعلّة في تنزيل صورة المنتج.
+            // والرابط كتبه التاجر أو استُورد من متجره: يمر بحارس SSRF في Fetcher لا بـHttp مباشرة.
+            try {
+                $download = retry(3, fn () => app(Fetcher::class)->download($path), 800,
+                    fn (Throwable $e) => $e instanceof ConnectionException);
+            } catch (ConnectionException|RuntimeException) {
+                throw $unusable();
+            }
 
             // صفحة خطأ (403/404) كانت تُرسَل للنموذج كأنها صورة فيرفضها بخطأ غامض
             if ($download->failed()) {
@@ -301,6 +312,9 @@ class OpenRouterImageProvider implements ImageProvider
             }
 
             $contents = $download->body();
+        } elseif (str_contains($path, '://')) {
+            // ftp:// وphar:// وأمثالها لا تصل file_get_contents
+            throw $unusable();
         } else {
             $contents = (string) @file_get_contents($path);
         }

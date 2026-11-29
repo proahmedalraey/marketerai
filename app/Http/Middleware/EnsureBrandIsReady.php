@@ -17,7 +17,10 @@ class EnsureBrandIsReady
         $user = $request->user();
 
         if (! $user) {
-            return redirect()->route('login');
+            // طلب fetch لجلسة منتهية يحتاج 401 يفهمه، لا صفحة دخول HTML؛ والتنقل العادي يحفظ وجهته ليعود إليها بعد الدخول
+            abort_if($request->expectsJson(), 401);
+
+            return redirect()->guest(route('login'));
         }
 
         $brand = $user->resolveBrand();

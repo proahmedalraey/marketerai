@@ -465,14 +465,21 @@ class CharacterizationTest extends TestCase
         $this->assertSame($before - 4, (float) $this->brand->refresh()->credit_balance);
     }
 
-    public function test_risk_fetcher_does_not_block_ipv4_mapped_ipv6_or_unspecified_addresses(): void
+    // قُلب في تدقيق جاهزية النشر (2026-11-29): كان يثبّت أن هذه العناوين تمر
+    public function test_fetcher_blocks_ipv4_mapped_ipv6_and_unspecified_addresses(): void
     {
         $fetcher = new Fetcher;
         $isBlocked = (new \ReflectionMethod($fetcher, 'isBlocked'));
 
         $this->assertTrue($isBlocked->invoke($fetcher, '169.254.169.254'));
-        $this->assertFalse($isBlocked->invoke($fetcher, '::ffff:169.254.169.254'));
-        $this->assertFalse($isBlocked->invoke($fetcher, '::ffff:127.0.0.1'));
-        $this->assertFalse($isBlocked->invoke($fetcher, '::'));
+        $this->assertTrue($isBlocked->invoke($fetcher, '::ffff:169.254.169.254'));
+        $this->assertTrue($isBlocked->invoke($fetcher, '::ffff:127.0.0.1'));
+        $this->assertTrue($isBlocked->invoke($fetcher, '::'));
+        $this->assertTrue($isBlocked->invoke($fetcher, '::1'));
+        $this->assertTrue($isBlocked->invoke($fetcher, '64:ff9b::a9fe:a9fe'));   // NAT64 → 169.254.169.254
+        $this->assertTrue($isBlocked->invoke($fetcher, '2002:7f00:1::'));        // 6to4 → 127.0.0.1
+        $this->assertTrue($isBlocked->invoke($fetcher, 'fe80::1'));
+        $this->assertFalse($isBlocked->invoke($fetcher, '2606:4700::6810:84e5'));
+        $this->assertFalse($isBlocked->invoke($fetcher, '::ffff:8.8.8.8'));
     }
 }

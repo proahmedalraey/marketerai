@@ -7,6 +7,7 @@ use App\Services\AI\DTO\GeneratedImage;
 use App\Services\AI\DTO\ImageRequest;
 use App\Services\AI\DTO\ImageResponse;
 use App\Services\AI\ProviderException;
+use App\Services\Import\Support\Fetcher;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -92,9 +93,17 @@ class OpenAiImageProvider implements ImageProvider
      */
     protected function edit(ImageRequest $request, array $dimensions)
     {
-        $contents = str_starts_with($request->referenceImage, 'http')
-            ? Http::timeout(60)->get($request->referenceImage)->body()
-            : file_get_contents($request->referenceImage);
+        // الرابط كتبه التاجر أو استُورد من متجره: حارس SSRF في Fetcher لا Http مباشرة
+        try {
+            $contents = app(Fetcher::class)->readReference($request->referenceImage);
+        } catch (\Throwable $e) {
+            throw new ProviderException(
+                $e->getMessage().": {$request->referenceImage}",
+                $this->name(),
+                null,
+                display: 'تعذّر تنزيل صورة المنتج المرجعية من متجرك. جرّب منتجاً آخر أو ارفع الصورة من جهازك. أُرجعت نقاطك.',
+            );
+        }
 
         return $this->client()
             ->attach('image[]', $contents, 'reference.png')
